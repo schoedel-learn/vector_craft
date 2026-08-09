@@ -667,32 +667,21 @@ const App: React.FC = () => {
         />
       )}
 
-      {/* Promo footer: built by Schoedel Design */}
-      <footer className="mt-8 w-full border-t border-gray-200 bg-white px-4 py-6">
-        <div className="mx-auto max-w-4xl rounded-xl border border-gray-200 bg-gray-50 px-5 py-4 text-center">
-          <p className="text-sm font-semibold text-gray-800">Built by Schoedel Design</p>
-          <p className="mt-1 text-sm leading-relaxed text-gray-500">
-            Vector AI turns text prompts into production-ready SVG artwork with Gemini — teams use it for icons, illustrations, and scalable brand assets without a designer queue.
-          </p>
-          <a
-            href="https://schoedeldesign.ai/#contact"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-3 inline-flex rounded-lg bg-gray-800 px-4 py-2 text-sm font-semibold text-white hover:bg-gray-700 transition-colors"
-          >
-            Need AI-generated visuals for your team? Talk to us
-          </a>
-          <p className="mt-3 text-xs text-gray-400">
-            Also from Schoedel Design:
-            <a href="https://proset.ai" target="_blank" rel="noopener noreferrer" className="hover:text-gray-600 transition-colors"> Proset AI</a> ·
-            <a href="https://md.schoedeldesign.ai" target="_blank" rel="noopener noreferrer" className="hover:text-gray-600 transition-colors"> MarkFlow</a> ·
-            <a href="https://hosty.schoedeldesign.ai" target="_blank" rel="noopener noreferrer" className="hover:text-gray-600 transition-colors"> Hosty</a> ·
-            <a href="https://ui.schoedeldesign.ai" target="_blank" rel="noopener noreferrer" className="hover:text-gray-600 transition-colors"> Open WebUI</a> ·
-            <a href="https://n8n.schoedeldesign.ai" target="_blank" rel="noopener noreferrer" className="hover:text-gray-600 transition-colors"> n8n</a> ·
-            <a href="https://linux.schoedeldesign.ai" target="_blank" rel="noopener noreferrer" className="hover:text-gray-600 transition-colors"> Linux Glossary</a>
-          </p>
+      {/* Promo chip: Schoedel Design (conversion — visible on load) */}
+      <div id="sd-chip" style={{ position: 'fixed', bottom: 14, right: 14, zIndex: 99999, maxWidth: 290, background: '#0f172a', color: '#f8fafc', border: '1px solid rgba(255,255,255,0.16)', borderTop: '3px solid #38bdf8', borderRadius: 14, padding: 16, font: '13px/1.55 Inter, system-ui, sans-serif', boxShadow: '0 8px 28px rgba(0,0,0,0.35)' }}>
+        <div style={{ fontSize: '10.5px', fontWeight: 700, letterSpacing: '0.14em', textTransform: 'uppercase', color: '#38bdf8', marginBottom: 6 }}>Built by Schoedel Design</div>
+        <div style={{ fontSize: 15, fontWeight: 700, lineHeight: 1.3, marginBottom: 6 }}>AI visuals, without the designer queue.</div>
+        <div style={{ color: '#cbd5e1', marginBottom: 10 }}>Vector AI is ours. We build tools like this for teams — custom apps, AI generation, and brand asset pipelines.</div>
+        <a href="https://schoedeldesign.ai/#contact" target="_blank" rel="noopener noreferrer" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 44, background: '#3b82f6', color: '#fff', textDecoration: 'none', borderRadius: 10, fontWeight: 700, fontSize: 14 }}>Talk to Schoedel Design</a>
+        <div style={{ marginTop: 10, fontSize: 12, lineHeight: 1.7, color: '#cbd5e1' }}>
+          Also: <a href="https://proset.ai" style={{ color: '#e2e8f0', textDecoration: 'none', fontWeight: 500 }}>Proset AI</a> ·{' '}
+          <a href="https://md.schoedeldesign.ai" style={{ color: '#e2e8f0', textDecoration: 'none', fontWeight: 500 }}>MarkFlow</a> ·{' '}
+          <a href="https://hosty.schoedeldesign.ai" style={{ color: '#e2e8f0', textDecoration: 'none', fontWeight: 500 }}>Hosty</a> ·{' '}
+          <a href="https://ui.schoedeldesign.ai" style={{ color: '#e2e8f0', textDecoration: 'none', fontWeight: 500 }}>Open WebUI</a> ·{' '}
+          <a href="https://n8n.schoedeldesign.ai" style={{ color: '#e2e8f0', textDecoration: 'none', fontWeight: 500 }}>n8n</a> ·{' '}
+          <a href="https://linux.schoedeldesign.ai" style={{ color: '#e2e8f0', textDecoration: 'none', fontWeight: 500 }}>Linux Glossary</a>
         </div>
-      </footer>
+      </div>
     </div>
   );
 };
