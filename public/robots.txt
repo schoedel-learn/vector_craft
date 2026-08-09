@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://art.schoedeldesign.ai/sitemap.xml

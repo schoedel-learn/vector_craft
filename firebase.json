@@ -1,5 +1,6 @@
 {
   "hosting": {
+    "site": "vector-craft-schoedel",
     "public": "dist",
     "predeploy": [
       "npm run build"
@@ -8,6 +9,30 @@
       "firebase.json",
       "**/.*",
       "**/node_modules/**"
+    ],
+    "headers": [
+      {
+        "source": "/sitemap.xml",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=3600"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/xml; charset=utf-8"
+          }
+        ]
+      },
+      {
+        "source": "/robots.txt",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=86400"
+          }
+        ]
+      }
     ],
     "rewrites": [
       {
@@ -19,5 +44,8 @@
   "firestore": {
     "database": "ai-studio-f4b239be-2a4d-4958-b64a-6548cbfb7948",
     "rules": "firestore.rules"
+  },
+  "storage": {
+    "rules": "storage.rules"
   }
 }

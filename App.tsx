@@ -14,15 +14,19 @@ import { AdminPanel } from './components/AdminPanel';
 import { SpacesManager } from './components/SpacesManager';
 import { AvatarSelector } from './components/AvatarSelector';
 import { ApiKeySetup } from './components/ApiKeySetup';
-import { generateSvgFromPrompt, ReferenceFile } from './services/geminiService';
+import { generateSvgFromPrompt, PreviousSvgContext, ReferenceFile } from './services/geminiService';
 import { getAvatarSvg } from './services/avatarService';
 import { getStyleRefs, fetchStyleImagesForGemini } from './services/styleRefService';
 import { GeneratedSvg, GenerationStatus, ApiError, Space, UserProfile, StyleSelection, AspectRatio } from './types';
 import { auth, db, googleProvider } from './firebase';
+import { storage } from './firebase';
 import { signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged, User } from 'firebase/auth';
 import { collection, query, where, orderBy, onSnapshot, doc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { deleteObject, getBlob, ref as storageRef, uploadString } from 'firebase/storage';
 
 const API_KEY_STORAGE_KEY = 'vectorcraft_gemini_api_key';
+const FIRESTORE_SVG_CONTENT_LIMIT_BYTES = 750_000;
+const STORAGE_SVG_DOWNLOAD_LIMIT_BYTES = 10 * 1024 * 1024;
 
 enum OperationType {
   CREATE = 'create',
@@ -35,6 +39,9 @@ enum OperationType {
 
 interface FirestoreErrorInfo {
   error: string;
+  code?: string;
+  status?: number;
+  serverResponse?: string | null;
   operationType: OperationType;
   path: string | null;
   authInfo: {
@@ -48,8 +55,19 @@ interface FirestoreErrorInfo {
 }
 
 function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
+  const firebaseError = error as {
+    code?: string;
+    status?: number;
+    serverResponse?: string | null;
+    customData?: {
+      serverResponse?: string | null;
+    };
+  };
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
+    code: firebaseError.code,
+    status: firebaseError.status,
+    serverResponse: firebaseError.serverResponse ?? firebaseError.customData?.serverResponse,
     authInfo: {
       userId: auth.currentUser?.uid,
       email: auth.currentUser?.email,
@@ -70,6 +88,18 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
   throw new Error(JSON.stringify(errInfo));
 }
 
+const getSvgByteSize = (content: string) => new TextEncoder().encode(content).byteLength;
+
+const hydrateStoredSvg = async (svg: GeneratedSvg): Promise<GeneratedSvg> => {
+  if (svg.content || !svg.contentStoragePath) return svg;
+
+  const blob = await getBlob(storageRef(storage, svg.contentStoragePath), STORAGE_SVG_DOWNLOAD_LIMIT_BYTES);
+  return {
+    ...svg,
+    content: await blob.text(),
+  };
+};
+
 const App: React.FC = () => {
   const [status, setStatus] = useState<GenerationStatus>(GenerationStatus.IDLE);
   const [currentSvg, setCurrentSvg] = useState<GeneratedSvg | null>(null);
@@ -83,10 +113,11 @@ const App: React.FC = () => {
   const [isAdminPanelOpen, setIsAdminPanelOpen] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [referenceUrl, setReferenceUrl] = useState('');
+  const [generationResetKey, setGenerationResetKey] = useState(0);
   const [selectedSpace, setSelectedSpace] = useState<Space | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [isAvatarSelectorOpen, setIsAvatarSelectorOpen] = useState(false);
-  const [remixRequest, setRemixRequest] = useState<{prompt: string, timestamp: number} | null>(null);
+
 
   // BYOK: API key stored in localStorage
   const [geminiApiKey, setGeminiApiKey] = useState<string | null>(() => {
@@ -193,9 +224,15 @@ const App: React.FC = () => {
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const svgs: GeneratedSvg[] = [];
       snapshot.forEach((doc) => {
-        svgs.push({ id: doc.id, ...doc.data() } as GeneratedSvg);
+        svgs.push({ id: doc.id, content: '', ...doc.data() } as GeneratedSvg);
       });
-      setHistory(svgs);
+
+      Promise.all(svgs.map(hydrateStoredSvg))
+        .then(setHistory)
+        .catch((error) => {
+          console.error("Failed to load SVG history content:", error);
+          setHistory(svgs);
+        });
     }, (error) => {
       handleFirestoreError(error, OperationType.LIST, path);
     });
@@ -251,7 +288,13 @@ const App: React.FC = () => {
   const recentGenerationsCount = history.filter(svg => svg.timestamp > limitTime).length;
   const generationsLeft = isUnlimited ? Infinity : Math.max(0, RECENT_LIMIT - recentGenerationsCount);
 
-  const handleGenerate = async (prompt: string, styleSelection?: StyleSelection, aspectRatio?: AspectRatio) => {
+  const handleGenerate = async (
+    prompt: string,
+    styleSelection?: StyleSelection,
+    aspectRatio?: AspectRatio,
+    animated: boolean = true,
+    usePreviousResult: boolean = false
+  ) => {
     if (!user) {
       setError({
         message: "Sign In Required",
@@ -281,13 +324,36 @@ const App: React.FC = () => {
 
     setStatus(GenerationStatus.LOADING);
     setError(null);
+
+    const selectedFileForRequest = selectedFile;
+    const referenceUrlForRequest = referenceUrl.trim();
+    const spaceIdForRequest = selectedSpace?.id;
+    const spacePromptForRequest = selectedSpace?.prompt;
+    const spaceKnowledgeForRequest = selectedSpace?.knowledge;
+    const previousSvgContextForRequest: PreviousSvgContext | undefined =
+      usePreviousResult && currentSvg
+        ? { prompt: currentSvg.prompt, content: currentSvg.content }
+        : undefined;
+
     setCurrentSvg(null);
+
+    setSelectedFile(null);
+    setReferenceUrl('');
+    setGenerationResetKey((key) => key + 1);
 
     try {
       let reference: ReferenceFile | undefined = undefined;
       
-      if (selectedFile) {
-        if (selectedFile.type.startsWith('image/') || selectedFile.type === 'application/pdf') {
+      if (selectedFileForRequest) {
+        if (selectedFileForRequest.type === 'image/svg+xml' || selectedFileForRequest.name.endsWith('.svg')) {
+          const text = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result as string);
+            reader.onerror = reject;
+            reader.readAsText(selectedFileForRequest);
+          });
+          reference = { type: 'text', mimeType: 'text/plain', data: text };
+        } else if (selectedFileForRequest.type.startsWith('image/') || selectedFileForRequest.type === 'application/pdf') {
           const base64 = await new Promise<string>((resolve, reject) => {
             const reader = new FileReader();
             reader.onload = () => {
@@ -295,15 +361,19 @@ const App: React.FC = () => {
               resolve(result.split(',')[1]); // Remove data:image/...;base64,
             };
             reader.onerror = reject;
-            reader.readAsDataURL(selectedFile);
+            reader.readAsDataURL(selectedFileForRequest);
           });
-          reference = { type: selectedFile.type === 'application/pdf' ? 'pdf' : 'image', mimeType: selectedFile.type, data: base64 };
-        } else if (selectedFile.name.endsWith('.docx')) {
+          reference = {
+            type: selectedFileForRequest.type === 'application/pdf' ? 'pdf' : 'image',
+            mimeType: selectedFileForRequest.type,
+            data: base64
+          };
+        } else if (selectedFileForRequest.name.endsWith('.docx')) {
           const arrayBuffer = await new Promise<ArrayBuffer>((resolve, reject) => {
             const reader = new FileReader();
             reader.onload = () => resolve(reader.result as ArrayBuffer);
             reader.onerror = reject;
-            reader.readAsArrayBuffer(selectedFile);
+            reader.readAsArrayBuffer(selectedFileForRequest);
           });
           const mammoth = await import('mammoth');
           const result = await mammoth.extractRawText({ arrayBuffer });
@@ -313,9 +383,9 @@ const App: React.FC = () => {
             const reader = new FileReader();
             reader.onload = () => resolve(reader.result as string);
             reader.onerror = reject;
-            reader.readAsText(selectedFile);
+            reader.readAsText(selectedFileForRequest);
           });
-          reference = { type: 'text', mimeType: selectedFile.type, data: text };
+          reference = { type: 'text', mimeType: selectedFileForRequest.type, data: text };
         }
       }
 
@@ -336,18 +406,16 @@ const App: React.FC = () => {
         geminiApiKey,
         prompt, 
         reference, 
-        referenceUrl,
-        selectedSpace?.prompt,
-        selectedSpace?.knowledge,
+        referenceUrlForRequest,
+        spacePromptForRequest,
+        spaceKnowledgeForRequest,
         styleReferences,
-        aspectRatio
+        aspectRatio,
+        animated,
+        previousSvgContextForRequest
       );
       
-      // Clear selected file after successful generation
-      setSelectedFile(null);
-      setReferenceUrl('');
-      
-      // Validate the generated SVG content
+      // Validate the generated SVG content before resetting the next prompt context.
       const parser = new DOMParser();
       const svgDoc = parser.parseFromString(svgContent, "image/svg+xml");
       const parserError = svgDoc.querySelector("parsererror");
@@ -365,23 +433,47 @@ const App: React.FC = () => {
         content: svgContent,
         prompt: prompt,
         timestamp,
-        spaceId: selectedSpace?.id
+        spaceId: spaceIdForRequest
       };
       
       setCurrentSvg(newSvg);
       setStatus(GenerationStatus.SUCCESS);
-      setRemixRequest(null); // Exit remix mode after a successful generation
+
 
       if (user) {
         const path = `users/${user.uid}/svgs/${id}`;
         try {
-          await setDoc(doc(db, `users/${user.uid}/svgs`, id), {
+          const contentSize = getSvgByteSize(svgContent);
+          const svgDoc: {
+            uid: string;
+            prompt: string;
+            timestamp: number;
+            spaceId: string | null;
+            contentSize: number;
+            content?: string;
+            contentStoragePath?: string;
+          } = {
             uid: user.uid,
             prompt,
-            content: svgContent,
             timestamp,
-            spaceId: selectedSpace?.id || null
-          });
+            spaceId: spaceIdForRequest || null,
+            contentSize,
+          };
+
+          if (contentSize <= FIRESTORE_SVG_CONTENT_LIMIT_BYTES) {
+            svgDoc.content = svgContent;
+          } else {
+            const contentStoragePath = `users/${user.uid}/svgs/${id}.svg`;
+            await uploadString(
+              storageRef(storage, contentStoragePath),
+              svgContent,
+              'raw',
+              { contentType: 'image/svg+xml; charset=utf-8' }
+            );
+            svgDoc.contentStoragePath = contentStoragePath;
+          }
+
+          await setDoc(doc(db, `users/${user.uid}/svgs`, id), svgDoc);
         } catch (dbError) {
           handleFirestoreError(dbError, OperationType.CREATE, path);
         }
@@ -410,21 +502,26 @@ const App: React.FC = () => {
     }
   };
 
-  const handleRemix = async (svgId: string, prompt: string, keep: boolean) => {
-    if (!keep && user) {
+  const handleDeleteSvg = async (svgId: string) => {
+    if (user) {
       try {
         await deleteDoc(doc(db, `users/${user.uid}/svgs`, svgId));
+        const svg = currentSvg?.id === svgId ? currentSvg : history.find((item) => item.id === svgId);
+        const contentStoragePath = svg?.contentStoragePath || `users/${user.uid}/svgs/${svgId}.svg`;
+        if (contentStoragePath) {
+          await deleteObject(storageRef(storage, contentStoragePath)).catch((error) => {
+            console.warn("Could not delete SVG storage object:", error);
+          });
+        }
       } catch (error) {
         console.error("Error deleting graphic:", error);
       }
     }
-    
-    // Set the prompt for the input section
-    setRemixRequest({ prompt, timestamp: Date.now() });
-    
-    // Note: keeping currentSvg visible allows the user to see what they are remixing.
-    // If we wanted to hide it, we'd do setCurrentSvg(null);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setCurrentSvg(null);
+  };
+
+  const handleKeepSvg = () => {
+    setCurrentSvg(null);
   };
 
   // Show the API key setup screen if logged in but no key is set
@@ -465,19 +562,19 @@ const App: React.FC = () => {
             <InputSection 
               onGenerate={handleGenerate} 
               status={status} 
+              resetKey={generationResetKey}
               user={user}
               generationsLeft={generationsLeft}
               isUnlimited={isUnlimited}
               isClient={isClient}
               hoursLimit={HOURS_LIMIT}
               totalLimit={RECENT_LIMIT}
+              hasPreviousResult={!!currentSvg}
               selectedFile={selectedFile}
               onFileSelect={setSelectedFile}
               referenceUrl={referenceUrl}
               onReferenceUrlChange={setReferenceUrl}
               onLogin={handleLogin}
-              remixRequest={remixRequest}
-              onCancelRemix={() => setRemixRequest(null)}
             />
 
             {loginError && (
@@ -516,7 +613,8 @@ const App: React.FC = () => {
                 data={currentSvg} 
                 selectedSpace={selectedSpace}
                 onSaveToSpace={handleSaveToSpace}
-                onRemix={handleRemix}
+                onDelete={handleDeleteSvg}
+                onKeep={handleKeepSvg}
               />
             )}
             
@@ -568,6 +666,33 @@ const App: React.FC = () => {
           onClose={() => setIsApiKeyModalOpen(false)} 
         />
       )}
+
+      {/* Promo footer: built by Schoedel Design */}
+      <footer className="mt-8 w-full border-t border-gray-200 bg-white px-4 py-6">
+        <div className="mx-auto max-w-4xl rounded-xl border border-gray-200 bg-gray-50 px-5 py-4 text-center">
+          <p className="text-sm font-semibold text-gray-800">Built by Schoedel Design</p>
+          <p className="mt-1 text-sm leading-relaxed text-gray-500">
+            Vector AI turns text prompts into production-ready SVG artwork with Gemini — teams use it for icons, illustrations, and scalable brand assets without a designer queue.
+          </p>
+          <a
+            href="https://schoedeldesign.ai/#contact"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-3 inline-flex rounded-lg bg-gray-800 px-4 py-2 text-sm font-semibold text-white hover:bg-gray-700 transition-colors"
+          >
+            Need AI-generated visuals for your team? Talk to us
+          </a>
+          <p className="mt-3 text-xs text-gray-400">
+            Also from Schoedel Design:
+            <a href="https://proset.ai" target="_blank" rel="noopener noreferrer" className="hover:text-gray-600 transition-colors"> Proset AI</a> ·
+            <a href="https://md.schoedeldesign.ai" target="_blank" rel="noopener noreferrer" className="hover:text-gray-600 transition-colors"> MarkFlow</a> ·
+            <a href="https://hosty.schoedeldesign.ai" target="_blank" rel="noopener noreferrer" className="hover:text-gray-600 transition-colors"> Hosty</a> ·
+            <a href="https://ui.schoedeldesign.ai" target="_blank" rel="noopener noreferrer" className="hover:text-gray-600 transition-colors"> Open WebUI</a> ·
+            <a href="https://n8n.schoedeldesign.ai" target="_blank" rel="noopener noreferrer" className="hover:text-gray-600 transition-colors"> n8n</a> ·
+            <a href="https://linux.schoedeldesign.ai" target="_blank" rel="noopener noreferrer" className="hover:text-gray-600 transition-colors"> Linux Glossary</a>
+          </p>
+        </div>
+      </footer>
     </div>
   );
 };
