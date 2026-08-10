@@ -681,6 +681,7 @@ const App: React.FC = () => {
           <a href="https://n8n.schoedeldesign.ai" style={{ color: '#e2e8f0', textDecoration: 'none', fontWeight: 500 }}>n8n</a> ·{' '}
           <a href="https://linux.schoedeldesign.ai" style={{ color: '#e2e8f0', textDecoration: 'none', fontWeight: 500 }}>Linux Glossary</a>
         </div>
+        <div style={{ marginTop: 6, fontSize: 12 }}><a href="https://schoedeldesign.ai/infrastructure/" style={{ color: '#93c5fd', textDecoration: 'none', fontWeight: 600 }}>See our open source stack →</a></div>
       </div>
     </div>
   );
