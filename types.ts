@@ -13,6 +13,8 @@ export enum GenerationStatus {
 export interface GeneratedSvg {
   id: string;
   content: string;
+  contentStoragePath?: string;
+  contentSize?: number;
   prompt: string;
   timestamp: number;
   spaceId?: string;
@@ -86,4 +88,3 @@ export const ASPECT_RATIO_CONFIG: Record<AspectRatio, { width: number; height: n
   wide:    { width: 800, height: 450, label: 'Wide',      icon: '▬'  },
   portrait:{ width: 450, height: 800, label: 'Portrait',  icon: '▯'  },
 };
-

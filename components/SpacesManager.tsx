@@ -533,7 +533,7 @@ export const SpacesManager: React.FC<SpacesManagerProps> = ({ userId, selectedSp
                               className="flex items-center gap-1.5 text-[10px] font-bold tracking-wider uppercase text-brand-400 hover:text-brand-300 transition-colors disabled:opacity-50"
                             >
                               <Sparkles size={12} className={isGeneratingTitle ? "animate-pulse" : ""} />
-                              {isGeneratingTitle ? "Generating..." : originalTitle && originalTitle !== title ? "Remix" : "Generate"}
+                              {isGeneratingTitle ? "Generating..." : originalTitle && originalTitle !== title ? "Regenerate" : "Generate"}
                             </button>
                           </div>
                         </div>
@@ -569,7 +569,7 @@ export const SpacesManager: React.FC<SpacesManagerProps> = ({ userId, selectedSp
                               className="flex items-center gap-1.5 text-[10px] font-bold tracking-wider uppercase text-brand-400 hover:text-brand-300 transition-colors disabled:opacity-50"
                             >
                               <Sparkles size={12} className={isGeneratingDescription ? "animate-pulse" : ""} />
-                              {isGeneratingDescription ? "Generating..." : originalDescription && originalDescription !== description ? "Remix" : "Generate"}
+                              {isGeneratingDescription ? "Generating..." : originalDescription && originalDescription !== description ? "Regenerate" : "Generate"}
                             </button>
                           </div>
                         </div>
@@ -605,7 +605,7 @@ export const SpacesManager: React.FC<SpacesManagerProps> = ({ userId, selectedSp
                               className="flex items-center gap-1.5 text-[10px] font-bold tracking-wider uppercase text-brand-400 hover:text-brand-300 transition-colors disabled:opacity-50"
                             >
                               <Sparkles size={12} className={isGeneratingPrompt ? "animate-pulse" : ""} />
-                              {isGeneratingPrompt ? "Generating..." : originalPrompt && originalPrompt !== prompt ? "Remix" : "Generate"}
+                              {isGeneratingPrompt ? "Generating..." : originalPrompt && originalPrompt !== prompt ? "Regenerate" : "Generate"}
                             </button>
                           </div>
                         </div>

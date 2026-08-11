@@ -19,7 +19,9 @@ service cloud.firestore {
     // Fields:
     //   - uid: string (required, must match userId)
     //   - prompt: string (required, max length 500)
-    //   - content: string (required, max length 100000)
+    //   - content: string (optional for small SVGs)
+    //   - contentStoragePath: string (optional for large SVGs stored in Cloud Storage)
+    //   - contentSize: number (required byte size)
     //   - timestamp: number (required, positive)
     //
     // Collection: allowed_clients
@@ -94,7 +96,7 @@ service cloud.firestore {
     // ===============================================================
 
     function isValidUser(data) {
-      return hasOnlyAllowedFields(['role', 'avatarConfig']) &&
+      return hasOnlyAllowedFields(['role', 'avatarConfig', 'geminiApiKey']) &&
              data.role in ['admin', 'user'] &&
              (!('avatarConfig' in data) || (
                data.avatarConfig is map &&
@@ -103,14 +105,19 @@ service cloud.firestore {
                data.avatarConfig.seed is string &&
                data.avatarConfig.style.size() < 50 &&
                data.avatarConfig.seed.size() < 100
-             ));
+             )) &&
+             (!('geminiApiKey' in data) || data.geminiApiKey is string || data.geminiApiKey == null);
     }
 
     function isValidSvgDocument(data) {
-      return hasOnlyAllowedFields(['uid', 'prompt', 'content', 'timestamp', 'spaceId']) &&
+      return hasOnlyAllowedFields(['uid', 'prompt', 'content', 'contentStoragePath', 'contentSize', 'timestamp', 'spaceId']) &&
              data.uid is string && data.uid.size() > 0 && data.uid.size() < 100 &&
              validStringLength('prompt', 1, 1000) &&
-             validStringLength('content', 1, 200000) &&
+             data.contentSize is number && data.contentSize > 0 && data.contentSize <= 10000000 &&
+             (
+               ('content' in data && validStringLength('content', 1, 750000) && !('contentStoragePath' in data)) ||
+               ('contentStoragePath' in data && data.contentStoragePath is string && data.contentStoragePath.matches('users/' + data.uid + '/svgs/[A-Za-z0-9_-]+\\.svg') && !('content' in data))
+             ) &&
              isPositive('timestamp') &&
              (!('spaceId' in data) || data.spaceId is string || data.spaceId == null);
     }

@@ -1,0 +1,22 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    match /users/{userId}/svgs/{svgFile} {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId) &&
+        svgFile.matches('[A-Za-z0-9_-]+\\.svg') &&
+        request.resource.size > 0 &&
+        request.resource.size <= 10 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/svg\\+xml.*');
+    }
+  }
+}

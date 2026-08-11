@@ -22,25 +22,31 @@ const getAiContext = (name: string, options: SelectOption[]): string | undefined
   const found = options.find(o => (typeof o === 'string' ? o : o.name) === name);
   return found && typeof found !== 'string' ? found.aiContext : undefined;
 };
-import { SlidersHorizontal, Info, Paperclip, Sparkles, ArrowRight, LogIn, Loader2, Link2, FileUp, X, Wand2, Check } from 'lucide-react';
+import { SlidersHorizontal, Info, Paperclip, Sparkles, ArrowRight, LogIn, Loader2, Link2, FileUp, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
 interface InputSectionProps {
-  onGenerate: (prompt: string, styleSelection?: StyleSelection, aspectRatio?: AspectRatio) => void;
+  onGenerate: (
+    prompt: string,
+    styleSelection?: StyleSelection,
+    aspectRatio?: AspectRatio,
+    animated?: boolean,
+    usePreviousResult?: boolean
+  ) => void;
   status: GenerationStatus;
+  resetKey: number;
   user: User | null;
   generationsLeft: number;
   isUnlimited?: boolean;
   isClient?: boolean;
   hoursLimit: number;
   totalLimit: number;
+  hasPreviousResult: boolean;
   selectedFile: File | null;
   onFileSelect: (file: File | null) => void;
   referenceUrl: string;
   onReferenceUrlChange: (url: string) => void;
   onLogin: () => void;
-  remixRequest?: {prompt: string, timestamp: number} | null;
-  onCancelRemix?: () => void;
 }
 
 const SUGGESTIONS_POOL = [
@@ -132,7 +138,7 @@ const PHRASES_POOL = [
   'Origami crane on a wooden table'
 ];
 
-export const InputSection: React.FC<InputSectionProps> = ({ onGenerate, status, user, generationsLeft, isUnlimited, isClient, hoursLimit, totalLimit, selectedFile, onFileSelect, referenceUrl, onReferenceUrlChange, onLogin, remixRequest, onCancelRemix }) => {
+export const InputSection: React.FC<InputSectionProps> = ({ onGenerate, status, resetKey, user, generationsLeft, isUnlimited, isClient, hoursLimit, totalLimit, hasPreviousResult, selectedFile, onFileSelect, referenceUrl, onReferenceUrlChange, onLogin }) => {
   const [input, setInput] = useState('');
   const [selectedStyle, setSelectedStyle] = useState('');
   const [selectedMovement, setSelectedMovement] = useState('');
@@ -147,21 +153,12 @@ export const InputSection: React.FC<InputSectionProps> = ({ onGenerate, status, 
   const [showAttachmentMenu, setShowAttachmentMenu] = useState(false);
   const [showStyleTooltip, setShowStyleTooltip] = useState(false);
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>('square');
+  const [animatedSvg, setAnimatedSvg] = useState(true);
+  const [usePreviousResult, setUsePreviousResult] = useState(false);
   const [styleManifest, setStyleManifest] = useState<Set<string>>(new Set());
-  const [remixFlash, setRemixFlash] = useState<string | null>(null);
   const attachmentRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  const isRemixMode = !!remixRequest;
-
-  /** Wraps a style setter so it fires a brief confirmation flash in remix mode */
-  const withRemixFlash = (setter: (v: string) => void, label: string) => (v: string) => {
-    setter(v);
-    if (v && isRemixMode) {
-      setRemixFlash(`${label}: ${v}`);
-      setTimeout(() => setRemixFlash(null), 2200);
-    }
-  };
 
   // Mutual exclusivity — only one style and one material at a time
   const hasStyleSelected = !!(selectedStyle || selectedMovement || selectedDesigner || selectedIllustrator || selectedArtist);
@@ -195,16 +192,30 @@ export const InputSection: React.FC<InputSectionProps> = ({ onGenerate, status, 
     setPlaceholderSuggestion(shuffledPhrases[0]);
   }, [user]);
 
+  useEffect(() => {
+    setInput('');
+    setSelectedStyle('');
+    setSelectedMovement('');
+    setSelectedMedia('');
+    setSelectedSupport('');
+    setSelectedDesigner('');
+    setSelectedIllustrator('');
+    setSelectedArtist('');
+    setAspectRatio('square');
+    setAnimatedSvg(true);
+    setUsePreviousResult(false);
+    setShowAttachmentMenu(false);
+  }, [resetKey]);
+
+  useEffect(() => {
+    if (!hasPreviousResult) {
+      setUsePreviousResult(false);
+    }
+  }, [hasPreviousResult]);
+
   const isLoading = status === GenerationStatus.LOADING;
   const isLimitReached = user && !isUnlimited && generationsLeft <= 0;
 
-  useEffect(() => {
-    if (remixRequest) {
-      setInput(remixRequest.prompt);
-      setShowAdvanced(true); // Always open styles when remixing
-      setTimeout(() => textareaRef.current?.focus(), 150);
-    }
-  }, [remixRequest]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -273,41 +284,13 @@ export const InputSection: React.FC<InputSectionProps> = ({ onGenerate, status, 
       else if (selectedIllustrator) styleSelection = { category: 'illustrator', name: selectedIllustrator, slug: toSlug(selectedIllustrator) };
       else if (selectedArtist) styleSelection = { category: 'artist', name: selectedArtist, slug: toSlug(selectedArtist) };
       
-      onGenerate(finalPrompt, styleSelection, aspectRatio);
+      onGenerate(finalPrompt, styleSelection, aspectRatio, animatedSvg, usePreviousResult);
     }
-  }, [input, status, onGenerate, selectedStyle, selectedMovement, selectedMedia, selectedSupport, selectedDesigner, selectedIllustrator, selectedArtist, aspectRatio]);
+  }, [input, status, onGenerate, selectedStyle, selectedMovement, selectedMedia, selectedSupport, selectedDesigner, selectedIllustrator, selectedArtist, aspectRatio, animatedSvg, usePreviousResult]);
 
   return (
     <div className="w-full max-w-2xl mx-auto mt-12 px-4">
-      {/* ── Remix Mode Banner ── */}
-      <AnimatePresence>
-        {isRemixMode && (
-          <motion.div
-            initial={{ opacity: 0, y: -8, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -8, scale: 0.98 }}
-            transition={{ duration: 0.2 }}
-            className="mb-4 flex items-start gap-3 bg-[#00A2FD]/8 border border-[#00A2FD]/25 rounded-2xl px-4 py-3.5"
-          >
-            <Wand2 size={16} className="text-[#00A2FD] flex-shrink-0 mt-0.5" />
-            <div className="flex-1 min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-[#00A2FD] mb-0.5">Remix Mode</p>
-              <p className="text-xs text-base-300 truncate">&#8220;{remixRequest?.prompt}&#8221;</p>
-              <p className="text-[10px] text-base-500 mt-1">Adjust styles below, then tap <strong className="text-[#00A2FD]">Remix</strong> to generate a new version.</p>
-            </div>
-            {onCancelRemix && (
-              <button
-                type="button"
-                onClick={onCancelRemix}
-                className="text-base-500 hover:text-white transition-colors flex-shrink-0 mt-0.5"
-                title="Exit remix mode"
-              >
-                <X size={15} />
-              </button>
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
+
       {/* Hero Section — only shown to logged-out visitors */}
       {!user && (
         <div className="text-center mb-12">
@@ -325,6 +308,40 @@ export const InputSection: React.FC<InputSectionProps> = ({ onGenerate, status, 
       )}
 
       <form onSubmit={handleSubmit} className="relative group flex flex-col gap-2">
+        {/* Persistent Attachment Indicators */}
+        {(selectedFile || referenceUrl) && (
+          <div className="flex flex-wrap gap-2 px-1 mb-1">
+            {selectedFile && (
+              <div className="flex items-center gap-1.5 px-3 py-1.5 bg-[#00A2FD]/10 border border-[#00A2FD]/20 rounded-lg text-xs font-medium text-[#00A2FD] animate-in fade-in slide-in-from-bottom-2 duration-200">
+                <FileUp size={14} />
+                <span className="truncate max-w-[200px]">{selectedFile.name}</span>
+                <button
+                  type="button"
+                  onClick={() => onFileSelect(null)}
+                  className="ml-1 hover:text-white transition-colors p-0.5 rounded-full hover:bg-white/10"
+                  title="Remove file"
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            )}
+            {referenceUrl && (
+              <div className="flex items-center gap-1.5 px-3 py-1.5 bg-[#00A2FD]/10 border border-[#00A2FD]/20 rounded-lg text-xs font-medium text-[#00A2FD] animate-in fade-in slide-in-from-bottom-2 duration-200">
+                <Link2 size={14} />
+                <span className="truncate max-w-[200px]">URL Attached</span>
+                <button
+                  type="button"
+                  onClick={() => onReferenceUrlChange('')}
+                  className="ml-1 hover:text-white transition-colors p-0.5 rounded-full hover:bg-white/10"
+                  title="Remove URL"
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
         <div className="flex items-center gap-2">
           {user && (
             <div className="relative" ref={attachmentRef}>
@@ -380,7 +397,7 @@ export const InputSection: React.FC<InputSectionProps> = ({ onGenerate, status, 
                           type="file" 
                           id="file-upload" 
                           className="hidden" 
-                          accept="image/*,.txt,.md,.csv,.pdf,.docx" 
+                          accept="image/*,.txt,.md,.csv,.pdf,.docx,.svg,.webp"
                           onChange={(e) => {
                             onFileSelect(e.target.files?.[0] || null);
                             // Auto-close the flyout after a file is chosen
@@ -446,22 +463,7 @@ export const InputSection: React.FC<InputSectionProps> = ({ onGenerate, status, 
               >
                 <LogIn size={20} />
               </button>
-            ) : isRemixMode ? (
-              /* Remix submit — labeled so it's obvious what the button does */
-              <button
-                type="button"
-                onClick={handleSubmit as any}
-                disabled={!input.trim() || isLoading || isLimitReached}
-                className={`
-                  flex items-center justify-center gap-2 px-5 h-12 rounded-lg font-bold text-sm transition-all duration-200 flex-shrink-0 whitespace-nowrap
-                  ${!input.trim() || isLoading || isLimitReached
-                    ? 'bg-base-700 text-base-500 cursor-not-allowed'
-                    : 'bg-gradient-to-r from-[#00A2FD] to-[#4db8ff] text-white hover:opacity-90 active:scale-95 shadow-lg shadow-[#00A2FD]/20'}
-                `}
-              >
-                {isLoading ? <Loader2 size={18} className="animate-spin" /> : <Wand2 size={18} />}
-                <span>{isLoading ? 'Generating…' : 'Remix'}</span>
-              </button>
+
             ) : (
               <button
                 type="button"
@@ -486,7 +488,7 @@ export const InputSection: React.FC<InputSectionProps> = ({ onGenerate, status, 
         
         {user && (
           <div className="mt-2 text-center relative z-40">
-            <div className="inline-flex items-center gap-1">
+            <div className="inline-flex flex-wrap items-center justify-center gap-2">
               <button
                 type="button"
                 onClick={() => setShowAdvanced(!showAdvanced)}
@@ -525,6 +527,39 @@ export const InputSection: React.FC<InputSectionProps> = ({ onGenerate, status, 
                   )}
                 </AnimatePresence>
               </div>
+              <button
+                type="button"
+                onClick={() => setAnimatedSvg((value) => !value)}
+                aria-pressed={animatedSvg}
+                disabled={isLoading}
+                className={`inline-flex items-center gap-2 text-sm transition-colors py-1 px-3 rounded-full border ${
+                  animatedSvg
+                    ? 'text-[#00A2FD] bg-[#00A2FD]/10 border-[#00A2FD]/25'
+                    : 'text-base-400 bg-white/0 border-white/10 hover:text-white hover:bg-white/5'
+                } disabled:opacity-60 disabled:cursor-wait`}
+              >
+                <span className={`relative inline-flex h-4 w-8 rounded-full transition-colors ${animatedSvg ? 'bg-[#00A2FD]' : 'bg-base-700'}`}>
+                  <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-white transition-transform ${animatedSvg ? 'translate-x-4' : 'translate-x-0.5'}`} />
+                </span>
+                Animated SVG
+              </button>
+              <button
+                type="button"
+                onClick={() => setUsePreviousResult((value) => !value)}
+                aria-pressed={usePreviousResult}
+                disabled={isLoading || !hasPreviousResult}
+                title={hasPreviousResult ? 'Use the last visible SVG as context' : 'Generate once before using previous result context'}
+                className={`inline-flex items-center gap-2 text-sm transition-colors py-1 px-3 rounded-full border ${
+                  usePreviousResult
+                    ? 'text-[#00A2FD] bg-[#00A2FD]/10 border-[#00A2FD]/25'
+                    : 'text-base-400 bg-white/0 border-white/10 hover:text-white hover:bg-white/5'
+                } disabled:opacity-40 disabled:cursor-not-allowed`}
+              >
+                <span className={`relative inline-flex h-4 w-8 rounded-full transition-colors ${usePreviousResult ? 'bg-[#00A2FD]' : 'bg-base-700'}`}>
+                  <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-white transition-transform ${usePreviousResult ? 'translate-x-4' : 'translate-x-0.5'}`} />
+                </span>
+                Use previous
+              </button>
             </div>
             
             <AnimatePresence>
@@ -539,11 +574,11 @@ export const InputSection: React.FC<InputSectionProps> = ({ onGenerate, status, 
                   <div className="flex flex-col items-center gap-2">
                     <span className="text-[9px] font-bold uppercase tracking-[0.25em] text-base-500/30 select-none">Style</span>
                     <div className="flex flex-wrap items-center justify-center gap-2">
-                      <CustomSelect label="Art Period" value={selectedStyle} onChange={withRemixFlash(setSelectedStyle, 'Art Period')} options={ART_STYLES} disabled={hasStyleSelected && !selectedStyle} disabledHint={styleHint} styleCategory="period" styleManifest={styleManifest} />
-                      <CustomSelect label="Movement" value={selectedMovement} onChange={withRemixFlash(setSelectedMovement, 'Movement')} options={ART_MOVEMENTS} disabled={hasStyleSelected && !selectedMovement} disabledHint={styleHint} styleCategory="movement" styleManifest={styleManifest} />
-                      <CustomSelect label="Designer" value={selectedDesigner} onChange={withRemixFlash(setSelectedDesigner, 'Designer')} options={GRAPHIC_DESIGNERS} disabled={hasStyleSelected && !selectedDesigner} disabledHint={styleHint} styleCategory="designer" styleManifest={styleManifest} />
-                      <CustomSelect label="Illustrator" value={selectedIllustrator} onChange={withRemixFlash(setSelectedIllustrator, 'Illustrator')} options={ILLUSTRATORS} disabled={hasStyleSelected && !selectedIllustrator} disabledHint={styleHint} styleCategory="illustrator" styleManifest={styleManifest} />
-                      <CustomSelect label="Artist" value={selectedArtist} onChange={withRemixFlash(setSelectedArtist, 'Artist')} options={MASTER_ARTISTS} disabled={hasStyleSelected && !selectedArtist} disabledHint={styleHint} styleCategory="artist" styleManifest={styleManifest} />
+                      <CustomSelect label="Art Period" value={selectedStyle} onChange={setSelectedStyle} options={ART_STYLES} disabled={hasStyleSelected && !selectedStyle} disabledHint={styleHint} styleCategory="period" styleManifest={styleManifest} />
+                      <CustomSelect label="Movement" value={selectedMovement} onChange={setSelectedMovement} options={ART_MOVEMENTS} disabled={hasStyleSelected && !selectedMovement} disabledHint={styleHint} styleCategory="movement" styleManifest={styleManifest} />
+                      <CustomSelect label="Designer" value={selectedDesigner} onChange={setSelectedDesigner} options={GRAPHIC_DESIGNERS} disabled={hasStyleSelected && !selectedDesigner} disabledHint={styleHint} styleCategory="designer" styleManifest={styleManifest} />
+                      <CustomSelect label="Illustrator" value={selectedIllustrator} onChange={setSelectedIllustrator} options={ILLUSTRATORS} disabled={hasStyleSelected && !selectedIllustrator} disabledHint={styleHint} styleCategory="illustrator" styleManifest={styleManifest} />
+                      <CustomSelect label="Artist" value={selectedArtist} onChange={setSelectedArtist} options={MASTER_ARTISTS} disabled={hasStyleSelected && !selectedArtist} disabledHint={styleHint} styleCategory="artist" styleManifest={styleManifest} />
                     </div>
                   </div>
 
@@ -551,8 +586,8 @@ export const InputSection: React.FC<InputSectionProps> = ({ onGenerate, status, 
                   <div className="flex flex-col items-center gap-2">
                     <span className="text-[9px] font-bold uppercase tracking-[0.25em] text-base-500/30 select-none">Material</span>
                     <div className="flex flex-wrap items-center justify-center gap-2">
-                      <CustomSelect label="Media" value={selectedMedia} onChange={withRemixFlash(setSelectedMedia, 'Media')} options={ART_MEDIA} disabled={hasMaterialSelected && !selectedMedia} disabledHint={materialHint} />
-                      <CustomSelect label="Support" value={selectedSupport} onChange={withRemixFlash(setSelectedSupport, 'Support')} options={ART_SUPPORTS} disabled={hasMaterialSelected && !selectedSupport} disabledHint={materialHint} />
+                      <CustomSelect label="Media" value={selectedMedia} onChange={setSelectedMedia} options={ART_MEDIA} disabled={hasMaterialSelected && !selectedMedia} disabledHint={materialHint} />
+                      <CustomSelect label="Support" value={selectedSupport} onChange={setSelectedSupport} options={ART_SUPPORTS} disabled={hasMaterialSelected && !selectedSupport} disabledHint={materialHint} />
                     </div>
                   </div>
 
@@ -578,21 +613,7 @@ export const InputSection: React.FC<InputSectionProps> = ({ onGenerate, status, 
                     </div>
                   </div>
 
-                  {/* Remix flash confirmation */}
-                  <AnimatePresence>
-                    {remixFlash && (
-                      <motion.div
-                        initial={{ opacity: 0, scale: 0.9, y: 4 }}
-                        animate={{ opacity: 1, scale: 1, y: 0 }}
-                        exit={{ opacity: 0, scale: 0.9 }}
-                        transition={{ duration: 0.15 }}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#00A2FD]/10 border border-[#00A2FD]/20 text-[11px] font-medium text-[#00A2FD]"
-                      >
-                        <Check size={11} />
-                        Added to remix: <span className="font-bold">{remixFlash}</span>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
+
                 </motion.div>
               )}
             </AnimatePresence>

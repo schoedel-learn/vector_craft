@@ -668,20 +668,10 @@ const App: React.FC = () => {
       )}
 
       {/* Promo chip: Schoedel Design (conversion — visible on load) */}
-      <div id="sd-chip" style={{ position: 'fixed', bottom: 14, right: 14, zIndex: 99999, maxWidth: 290, background: '#0f172a', color: '#f8fafc', border: '1px solid rgba(255,255,255,0.16)', borderTop: '3px solid #38bdf8', borderRadius: 14, padding: 16, font: '13px/1.55 Inter, system-ui, sans-serif', boxShadow: '0 8px 28px rgba(0,0,0,0.35)' }}>
-        <div style={{ fontSize: '10.5px', fontWeight: 700, letterSpacing: '0.14em', textTransform: 'uppercase', color: '#38bdf8', marginBottom: 6 }}>Built by Schoedel Design</div>
-        <div style={{ fontSize: 15, fontWeight: 700, lineHeight: 1.3, marginBottom: 6 }}>AI visuals, without the designer queue.</div>
-        <div style={{ color: '#cbd5e1', marginBottom: 10 }}>Vector AI is ours. We build tools like this for teams — custom apps, AI generation, and brand asset pipelines.</div>
-        <a href="https://schoedeldesign.ai/#contact" target="_blank" rel="noopener noreferrer" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 44, background: '#3b82f6', color: '#fff', textDecoration: 'none', borderRadius: 10, fontWeight: 700, fontSize: 14 }}>Talk to Schoedel Design</a>
-        <div style={{ marginTop: 10, fontSize: 12, lineHeight: 1.7, color: '#cbd5e1' }}>
-          Also: <a href="https://proset.ai" style={{ color: '#e2e8f0', textDecoration: 'none', fontWeight: 500 }}>Proset AI</a> ·{' '}
-          <a href="https://md.schoedeldesign.ai" style={{ color: '#e2e8f0', textDecoration: 'none', fontWeight: 500 }}>MarkFlow</a> ·{' '}
-          <a href="https://hosty.schoedeldesign.ai" style={{ color: '#e2e8f0', textDecoration: 'none', fontWeight: 500 }}>Hosty</a> ·{' '}
-          <a href="https://ui.schoedeldesign.ai" style={{ color: '#e2e8f0', textDecoration: 'none', fontWeight: 500 }}>Open WebUI</a> ·{' '}
-          <a href="https://n8n.schoedeldesign.ai" style={{ color: '#e2e8f0', textDecoration: 'none', fontWeight: 500 }}>n8n</a> ·{' '}
-          <a href="https://linux.schoedeldesign.ai" style={{ color: '#e2e8f0', textDecoration: 'none', fontWeight: 500 }}>Linux Glossary</a>
-        </div>
-        <div style={{ marginTop: 6, fontSize: 12 }}><a href="https://schoedeldesign.ai/infrastructure/" style={{ color: '#93c5fd', textDecoration: 'none', fontWeight: 600 }}>See our open source stack →</a></div>
+      <div id="sd-chip" style={{ position: 'fixed', bottom: 14, right: 14, zIndex: 99999, maxWidth: 230, background: '#0f172a', color: '#f8fafc', border: '1px solid rgba(255,255,255,0.16)', borderTop: '3px solid #38bdf8', borderRadius: 12, padding: 12, font: '13px/1.4 Inter, system-ui, sans-serif', boxShadow: '0 8px 28px rgba(0,0,0,0.35)' }}>
+        <div style={{ fontSize: '10.5px', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: '#38bdf8', marginBottom: 5 }}>Schoedel Design</div>
+        <div style={{ fontSize: 15, fontWeight: 700, lineHeight: 1.3, marginBottom: 9 }}>Need a tool like this?</div>
+        <a href="https://schoedeldesign.ai/#contact" target="_blank" rel="noopener noreferrer" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 40, background: '#3b82f6', color: '#fff', textDecoration: 'none', borderRadius: 9, fontWeight: 700, fontSize: 14 }}>Start a project</a>
       </div>
     </div>
   );
