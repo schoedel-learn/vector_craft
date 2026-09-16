@@ -27,8 +27,7 @@ export const SvgPreview: React.FC<SvgPreviewProps> = ({ data, selectedSpace, onS
   const [mp4Status, setMp4Status] = useState<string | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
-  const ffmpegRef = useRef<import('@ffmpeg/ffmpeg').FFmpeg | null>(null);
-  const ffmpegLogRef = useRef('');
+  const mp4ProgressRef = useRef(-1);
 
   // Reset copied state when data changes
   useEffect(() => {
@@ -129,62 +128,6 @@ export const SvgPreview: React.FC<SvgPreviewProps> = ({ data, selectedSpace, onS
     })
   );
 
-  const drawImageToSquareCanvas = (
-    context: CanvasRenderingContext2D,
-    image: HTMLImageElement,
-    width: number,
-    height: number,
-    canvasSize: number
-  ) => {
-    context.fillStyle = '#ffffff';
-    context.fillRect(0, 0, canvasSize, canvasSize);
-
-    const padding = Math.round(canvasSize * 0.08);
-    const maxSize = canvasSize - padding * 2;
-    const scale = Math.min(maxSize / width, maxSize / height);
-    const drawWidth = width * scale;
-    const drawHeight = height * scale;
-    const x = (canvasSize - drawWidth) / 2;
-    const y = (canvasSize - drawHeight) / 2;
-
-    context.drawImage(image, x, y, drawWidth, drawHeight);
-  };
-
-  const loadFfmpeg = async () => {
-    if (ffmpegRef.current?.loaded) {
-      return ffmpegRef.current;
-    }
-
-    setMp4Status('Loading video encoder...');
-
-    const [{ FFmpeg }, { toBlobURL }] = await Promise.all([
-      import('@ffmpeg/ffmpeg'),
-      import('@ffmpeg/util'),
-    ]);
-    const ffmpeg = ffmpegRef.current || new FFmpeg();
-    ffmpegRef.current = ffmpeg;
-
-    ffmpeg.on('log', ({ message }) => {
-      ffmpegLogRef.current = message;
-      console.debug('[ffmpeg]', message);
-    });
-
-    ffmpeg.on('progress', ({ progress }) => {
-      const percent = Math.min(100, Math.max(0, Math.round(progress * 100)));
-      setMp4Status(percent > 0 ? `Encoding MP4 ${percent}%...` : 'Encoding MP4...');
-    });
-
-    const coreURL = `${window.location.origin}${import.meta.env.BASE_URL}vendor/ffmpeg/ffmpeg-core.js`;
-    const wasmURL = `${window.location.origin}${import.meta.env.BASE_URL}vendor/ffmpeg/ffmpeg-core.wasm`;
-
-    await ffmpeg.load({
-      coreURL: await toBlobURL(coreURL, 'text/javascript'),
-      wasmURL: await toBlobURL(wasmURL, 'application/wasm'),
-    });
-
-    return ffmpeg;
-  };
-
   const handleDownloadPng = async () => {
     setIsDownloadingPng(true);
     setPngError(null);
@@ -225,83 +168,37 @@ export const SvgPreview: React.FC<SvgPreviewProps> = ({ data, selectedSpace, onS
   const handleDownloadMp4 = async () => {
     setIsExportingMp4(true);
     setMp4Error(null);
-    setMp4Status('Preparing 1080x1080 frame...');
+    mp4ProgressRef.current = -1;
 
-    const canvasSize = 1080;
-    const fps = 60;
     const { width, height } = getSvgDimensions(data.content);
-    const canvas = document.createElement('canvas');
-    canvas.width = canvasSize;
-    canvas.height = canvasSize;
-
-    const context = canvas.getContext('2d');
-    if (!context) {
-      setIsExportingMp4(false);
-      setMp4Error('MP4 export is not supported in this browser.');
-      return;
-    }
-
     const exportSvg = prepareSvgForPngExport(data.content, width, height);
     const svgUrl = URL.createObjectURL(new Blob([exportSvg], { type: 'image/svg+xml;charset=utf-8' }));
-    const inputName = `vectorcraft-${data.id}.png`;
-    const outputName = `vectorcraft-${data.id}.mp4`;
 
     try {
+      // Loaded on demand: the encoder is only needed when someone exports video.
+      const { encodeZoomMp4, MP4_FPS, MP4_FRAME_SIZE, MP4_SECONDS } = await import('../services/mp4Export');
+
+      setMp4Status(`Preparing ${MP4_FRAME_SIZE}x${MP4_FRAME_SIZE} frame...`);
       const image = await loadImage(svgUrl);
-      drawImageToSquareCanvas(context, image, width, height, canvasSize);
-      const frameBlob = await canvasToBlob(canvas, 'image/png');
-      const [{ fetchFile }, ffmpeg] = await Promise.all([
-        import('@ffmpeg/util'),
-        loadFfmpeg(),
-      ]);
 
       setMp4Status('Encoding MP4...');
-      await ffmpeg.writeFile(inputName, await fetchFile(frameBlob));
-      const zoomExitCode = await ffmpeg.exec([
-        '-loop', '1',
-        '-framerate', String(fps),
-        '-i', inputName,
-        '-vf', `zoompan=z='1+0.035*(1-cos(2*PI*on/${fps * 15}))/2':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${fps * 15}:s=${canvasSize}x${canvasSize}:fps=${fps},format=yuv420p`,
-        '-frames:v', String(fps * 15),
-        '-r', String(fps),
-        '-c:v', 'libx264',
-        '-preset', 'veryfast',
-        '-crf', '18',
-        '-movflags', '+faststart',
-        outputName,
-      ]);
+      const mp4Blob = await encodeZoomMp4({
+        image,
+        artWidth: width,
+        artHeight: height,
+        onProgress: (fraction) => {
+          const percent = Math.min(100, Math.max(0, Math.round(fraction * 100)));
+          // The encoder submits all 900 frames in a couple of seconds, so only
+          // re-render when the displayed percentage actually changes.
+          if (percent === mp4ProgressRef.current) {
+            return;
+          }
+          mp4ProgressRef.current = percent;
+          setMp4Status(percent > 0 ? `Encoding MP4 ${percent}%...` : 'Encoding MP4...');
+        },
+      });
 
-      if (zoomExitCode !== 0) {
-        setMp4Status('Retrying MP4 export without motion effect...');
-        await ffmpeg.deleteFile(outputName).catch(() => false);
-
-        const fallbackExitCode = await ffmpeg.exec([
-          '-loop', '1',
-          '-framerate', '30',
-          '-i', inputName,
-          '-t', '15',
-          '-vf', `scale=${canvasSize}:${canvasSize},format=yuv420p`,
-          '-r', '30',
-          '-c:v', 'libx264',
-          '-preset', 'veryfast',
-          '-crf', '22',
-          '-movflags', '+faststart',
-          outputName,
-        ]);
-
-        if (fallbackExitCode !== 0) {
-          throw new Error(`MP4 encoding failed. Last FFmpeg log: ${ffmpegLogRef.current || 'No encoder log available.'}`);
-        }
-      }
-
-      const output = await ffmpeg.readFile(outputName);
-      const mp4Blob = new Blob([output], { type: 'video/mp4' });
-      downloadBlob(mp4Blob, `vectorcraft-${data.id}-1080x1080-15s-60fps.mp4`);
-
-      await Promise.all([
-        ffmpeg.deleteFile(inputName).catch(() => false),
-        ffmpeg.deleteFile(outputName).catch(() => false),
-      ]);
+      downloadBlob(mp4Blob, `vectorcraft-${data.id}-${MP4_FRAME_SIZE}x${MP4_FRAME_SIZE}-${MP4_SECONDS}s-${MP4_FPS}fps.mp4`);
     } catch (error) {
       console.error('MP4 export failed:', error);
       setMp4Error(error instanceof Error ? error.message : 'MP4 export failed.');
