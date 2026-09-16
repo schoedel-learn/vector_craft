@@ -1,7 +1,13 @@
 import fs from 'fs';
 import path from 'path';
 
-const DEEPSEEK_API_KEY = 'sk-0e493ed3180947ea9cb19678e65f4f9d';
+// Credentials come from the environment; never commit a key in this file.
+//   DEEPSEEK_API_KEY=sk-... node fetch_tooltips.js
+const DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY;
+if (!DEEPSEEK_API_KEY) {
+  console.error('DEEPSEEK_API_KEY is not set - export it before running this script.');
+  process.exit(1);
+}
 const API_URL = 'https://api.deepseek.com/chat/completions';
 const delay = ms => new Promise(res => setTimeout(res, ms));
 
