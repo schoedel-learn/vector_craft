@@ -1,0 +1,82 @@
+@import "tailwindcss";
+
+/* ---------------------------------------------------------------------------
+   Design tokens. These replace the runtime `tailwind.config` object that used
+   to live in index.html and were consumed by the Tailwind Play CDN. Tailwind
+   v4 is configured in CSS, so each JS config key maps to a CSS variable in
+   the matching namespace (--color-*, --font-*, --animate-*).
+   --------------------------------------------------------------------------- */
+@theme {
+  --font-sans: "Inter", sans-serif;
+  --font-display: "Reddit Sans", sans-serif;
+  --font-mono: "Source Code Pro", monospace;
+
+  --color-brand-50: #e6f4ff;
+  --color-brand-100: #b3e0ff;
+  --color-brand-200: #80ccff;
+  --color-brand-300: #4db8ff;
+  --color-brand-400: #1aa3ff;
+  --color-brand-500: #00A2FD;
+  --color-brand-600: #0077cc;
+  --color-brand-700: #005999;
+  --color-brand-800: #003c66;
+  --color-brand-900: #001e33;
+  --color-brand-950: #000f1a;
+
+  --color-base-50: #FFFFFF;
+  --color-base-100: #F9FAFB;
+  --color-base-200: #ECEFF3;
+  --color-base-300: #D1D5DB;
+  --color-base-400: #9CA3AF;
+  --color-base-500: #6B7280;
+  --color-base-600: #4E4E4E;
+  --color-base-700: #1C2A3C;
+  --color-base-800: #111A28;
+  --color-base-900: #061314;
+  --color-base-950: #000000;
+
+  --animate-fade-in: fadeIn 0.5s ease-out;
+
+  @keyframes fadeIn {
+    0% {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   v3 -> v4 compatibility. In Tailwind v3 (and therefore in the Play CDN this
+   site used) a bare `border` with no color defaulted to gray-200. v4 changed
+   that default to `currentColor`, which would turn every border the color of
+   its text. Restore the previous default so the migration is visually neutral.
+   --------------------------------------------------------------------------- */
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentColor);
+  }
+}
+
+/* Custom scrollbar for a cleaner look (moved here from an inline <style> in
+   index.html so all styling has one home and can be cached). */
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #061314;
+}
+::-webkit-scrollbar-thumb {
+  background: #1C2A3C;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #374151;
+}
